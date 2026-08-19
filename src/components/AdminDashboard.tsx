@@ -1,14 +1,25 @@
 import { useState } from "react";
-import { Calendar as CalendarIcon, Users, Ban, LogOut } from "lucide-react";
+import { Calendar as CalendarIcon, Users, Ban, LogOut, ChevronLeft, ChevronRight } from "lucide-react";
 
 interface AdminDashboardProps {
   onLogout: () => void;
 }
 
+function toLocalYMD(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
   const [activeTab, setActiveTab] = useState<"bookings" | "schedule">("bookings");
-  const [blockedDate, setBlockedDate] = useState("");
   const [blockedDatesList, setBlockedDatesList] = useState<string[]>([]);
+  
+  // Calendar states
+  const [currentMonth, setCurrentMonth] = useState(new Date().getMonth());
+  const [currentYear, setCurrentYear] = useState(new Date().getFullYear());
+  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
 
   // Fake database values
   const [bookings] = useState([
@@ -18,14 +29,54 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
     { id: "BKG-004", patient: "Jessica Taylor", date: "2026-08-23", time: "10:00 AM", service: "General Consultation", status: "Confirmed" },
   ]);
 
-  const handleBlockDate = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (blockedDate && !blockedDatesList.includes(blockedDate)) {
-      setBlockedDatesList([...blockedDatesList, blockedDate]);
-      setBlockedDate("");
-      alert(`Date ${blockedDate} has been successfully blocked.`);
+  const handleBlockDate = () => {
+    if (selectedDate) {
+      const dateStr = toLocalYMD(selectedDate);
+      if (!blockedDatesList.includes(dateStr)) {
+        setBlockedDatesList([...blockedDatesList, dateStr]);
+        setSelectedDate(null);
+        alert(`Date ${dateStr} has been successfully blocked.`);
+      } else {
+        alert(`Date ${dateStr} is already blocked.`);
+      }
     }
   };
+
+  // Calendar helpers
+  const getDaysInMonth = (month: number, year: number) => new Date(year, month + 1, 0).getDate();
+  const getFirstDayOfMonth = (month: number, year: number) => new Date(year, month, 1).getDay();
+
+  const handlePrevMonth = () => {
+    if (currentMonth === 0) {
+      setCurrentMonth(11);
+      setCurrentYear(currentYear - 1);
+    } else {
+      setCurrentMonth(currentMonth - 1);
+    }
+    setSelectedDate(null);
+  };
+
+  const handleNextMonth = () => {
+    if (currentMonth === 11) {
+      setCurrentMonth(0);
+      setCurrentYear(currentYear + 1);
+    } else {
+      setCurrentMonth(currentMonth + 1);
+    }
+    setSelectedDate(null);
+  };
+
+  const handleDateClick = (day: number) => {
+    const date = new Date(currentYear, currentMonth, day);
+    setSelectedDate(date);
+  };
+
+  const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const daysInMonth = getDaysInMonth(currentMonth, currentYear);
+  const firstDayIndex = getFirstDayOfMonth(currentMonth, currentYear);
+  const calendarCells = [];
+  for (let i = 0; i < firstDayIndex; i++) calendarCells.push(null);
+  for (let i = 1; i <= daysInMonth; i++) calendarCells.push(i);
 
   return (
     <div className="w-full">
@@ -105,28 +156,64 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
 
       {activeTab === "schedule" && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <div className="bg-white p-6 rounded-3xl border border-zinc-200 shadow-sm">
-            <h3 className="text-xl font-bold text-zinc-900 flex items-center gap-2 mb-6">
+          <div className="bg-white p-6 rounded-3xl border border-zinc-200 shadow-sm flex flex-col">
+            <h3 className="text-xl font-bold text-zinc-900 flex items-center gap-2 mb-2">
               <Ban className="w-5 h-5 text-rose-500" /> Block a Date
             </h3>
             <p className="text-sm text-zinc-600 mb-6">
-              Select a date to block out. Patients will not be able to book any appointments on this day.
+              Select a date on the calendar below to block out. Patients will not be able to book any appointments on this day.
             </p>
-            <form onSubmit={handleBlockDate} className="flex gap-4">
-              <input
-                type="date"
-                required
-                value={blockedDate}
-                onChange={(e) => setBlockedDate(e.target.value)}
-                className="flex-1 border border-zinc-200 rounded-xl px-4 py-3 focus:ring-2 focus:ring-blue-500 focus:outline-none"
-              />
+            
+            <div className="bg-zinc-50 border border-zinc-200 rounded-2xl p-4 flex-1">
+              <div className="flex items-center justify-between mb-4 px-2">
+                <h3 className="font-bold text-zinc-900">
+                  {months[currentMonth]} {currentYear}
+                </h3>
+                <div className="flex gap-1">
+                  <button onClick={handlePrevMonth} className="p-2 rounded-lg border bg-white hover:bg-zinc-100"><ChevronLeft className="w-4 h-4" /></button>
+                  <button onClick={handleNextMonth} className="p-2 rounded-lg border bg-white hover:bg-zinc-100"><ChevronRight className="w-4 h-4" /></button>
+                </div>
+              </div>
+              <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-zinc-500 mb-2">
+                <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+              </div>
+              <div className="grid grid-cols-7 gap-1">
+                {calendarCells.map((day, idx) => {
+                  if (day === null) return <div key={`empty-${idx}`} className="aspect-square" />;
+                  
+                  const dateObj = new Date(currentYear, currentMonth, day);
+                  const dateStr = toLocalYMD(dateObj);
+                  const isBlocked = blockedDatesList.includes(dateStr);
+                  
+                  const isSelected = selectedDate?.getDate() === day && selectedDate?.getMonth() === currentMonth;
+                  
+                  return (
+                    <button
+                      key={`day-${day}`}
+                      onClick={() => handleDateClick(day)}
+                      className={`aspect-square rounded-xl flex items-center justify-center text-sm font-semibold transition-all relative ${
+                        isBlocked ? "bg-rose-50 text-rose-600 border border-rose-200" :
+                        isSelected ? "bg-gradient-to-r from-blue-500 to-teal-400 text-white shadow-lg" :
+                        "bg-white border hover:bg-zinc-100 text-zinc-700"
+                      }`}
+                    >
+                      {day}
+                      {isBlocked && <div className="absolute top-1 right-1 w-1.5 h-1.5 bg-rose-500 rounded-full" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="mt-6 flex justify-end">
               <button 
-                type="submit"
-                className="bg-zinc-900 text-white px-6 py-3 rounded-xl font-bold hover:bg-zinc-800 transition-colors"
+                onClick={handleBlockDate}
+                disabled={!selectedDate || blockedDatesList.includes(selectedDate ? toLocalYMD(selectedDate) : "")}
+                className="bg-zinc-900 text-white px-6 py-3 rounded-xl font-bold hover:bg-zinc-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Block Date
+                Block Selected Date
               </button>
-            </form>
+            </div>
           </div>
 
           <div className="bg-white p-6 rounded-3xl border border-zinc-200 shadow-sm">
@@ -140,7 +227,12 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
                 {blockedDatesList.map((date) => (
                   <li key={date} className="flex items-center justify-between p-4 rounded-xl border border-rose-100 bg-rose-50">
                     <span className="font-semibold text-rose-900">{date}</span>
-                    <span className="text-xs font-bold text-rose-600 uppercase tracking-wider">Blocked</span>
+                    <button 
+                      onClick={() => setBlockedDatesList(blockedDatesList.filter(d => d !== date))}
+                      className="text-xs font-bold text-rose-600 uppercase tracking-wider hover:underline"
+                    >
+                      Unblock
+                    </button>
                   </li>
                 ))}
               </ul>
